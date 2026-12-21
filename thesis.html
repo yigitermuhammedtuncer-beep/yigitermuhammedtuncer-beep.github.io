@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>3D Reconstruction of Parametric CAD Models — Yigiter Tuncer</title>
+<title>CAD Sequence Reconstruction with Extrude and Revolve — Yigiter Tuncer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -171,6 +171,11 @@
   .funnel-bar{ height:100%; background:var(--ink); border-radius:5px; }
   .funnel-count{ font-family:'IBM Plex Mono', monospace; font-size:0.82rem; text-align:right; }
 
+  .limits li{ margin-bottom:8px; }
+  .result-note{ font-size:0.85rem; color:var(--muted-dim); margin-top:10px; }
+  .fig{ margin:22px 0 6px; }
+  .fig img{ width:100%; display:block; border-radius:10px; border:1px solid var(--line); background:#fff; }
+  .fig figcaption{ font-family:'IBM Plex Mono', monospace; font-size:0.72rem; color:var(--muted-dim); margin-top:8px; }
   footer.bottom{ padding:40px 0 0; }
 
   @media (max-width:640px){
@@ -181,7 +186,6 @@
 </style>
 </head>
 <body>
-
 <div class="wrap">
 
   <header class="top">
@@ -190,51 +194,84 @@
 
   <section class="hero" style="border-top:none;">
     <span class="kicker">MSc Thesis · Politecnico di Milano</span>
-    <h1>3D Reconstruction of Parametric CAD Models from 2D Engineering Drawings</h1>
-    <div class="meta">Feb 2026 – Nov 2026 · Ongoing</div>
-    <p class="lede">Given only a 2D technical drawing, the goal is for a computer to independently reconstruct it into an editable, parametric 3D CAD model — automating a process that currently takes engineers hours or days for every legacy drawing sitting in a factory archive.</p>
+    <h1>CAD Sequence Reconstruction with Extrude and Revolve: Automatic Repair and Interactive Correction</h1>
+    <div class="meta">Feb 2026 – Dec 2026 · Completed · Advisor: Prof. Marco Rossoni</div>
+    <p class="lede">Turning a drawing, or a solid without its feature history, into an editable CAD model is still manual work. This thesis teaches a deep learning CAD model to also build revolved parts, repairs its output automatically, and fixes the remaining errors with at most five questions to the user.</p>
+    <figure class="fig"><img src="thesis-hero.jpg" alt="One validation part: from the model's first guess to a part equal to the target, after automatic repair and one question." loading="lazy"><figcaption>One validation part: from the model's first guess to a part equal to the target, after automatic repair and one question.</figcaption></figure>
+
   </section>
 
   <section>
     <h2>Why this matters</h2>
-    <p>Factories and engineering offices hold millions of legacy 2D technical drawings (paper, DXF, PDF). Converting them to 3D today requires an engineer to manually redraw them in SolidWorks or FreeCAD. This thesis designs a modular hybrid deep learning pipeline that automates that conversion for a well-defined class of mechanical parts, while staying honest about where it currently breaks down.</p>
+    <p>Engineers often receive parts as drawings or as "dead" solids (STEP files) with no feature tree. To change such a part, someone has to rebuild it by hand in a CAD tool. Sequence models like DeepCAD can generate the construction steps (sketch, extrude, …) automatically, but they only know Extrude, and their output often has small value errors that make the part wrong.</p>
+    <p>This thesis adds Revolve, closes most of those errors with an automatic search, and lets a person correct what is left with a few targeted questions instead of redrawing the part.</p>
   </section>
 
   <section>
-    <h2>Pipeline architecture</h2>
+    <h2>What I built</h2>
     <div class="pipeline">
       <div class="phase">
         <div class="phase-num">1</div>
         <div>
-          <h3>Vision &amp; Perception — Seeing + Reading</h3>
-          <p>Detects orthographic views and dimension callouts (YOLOv11), converts them into clean vector primitives without thinning artifacts (U-Net + Transformer), builds a topology graph (GraphSAGE), and extracts tolerances via OCR.</p>
+          <h3>Revolve in the DeepCAD representation</h3>
+          <p>Revolve becomes a seventh command: the command vector grows from 17 to 23 columns (axis point, axis direction, two angles, Boolean operation, revolve type). The pretrained decoder is retrained in steps and fine-tuned on converted RevCAD parts, each checked against its original STEP file.</p>
         </div>
       </div>
       <div class="phase-arrow">↓</div>
       <div class="phase">
         <div class="phase-num">2</div>
         <div>
-          <h3>Translational Bridge</h3>
-          <p>A small trainable adapter (MLP) maps the topology graph embedding into the prefix space of a frozen, pre-trained CAD decoder — avoiding the need to train a giant network from scratch on limited hardware.</p>
+          <h3>Deterministic build rules</h3>
+          <p>Five rules make quantised sequences buildable (e.g. a near-closed arc becomes a line, a profile crossing the axis is mirrored). The same rules build the target, so they are part of the representation, not a correction in favour of the prediction.</p>
         </div>
       </div>
       <div class="phase-arrow">↓</div>
       <div class="phase">
         <div class="phase-num">3</div>
         <div>
-          <h3>Sequential CAD Synthesis</h3>
-          <p>The frozen decoder generates an ordered sequence of parametric CAD operations — sketch, extrude, revolve — mirroring how a human engineer builds a feature tree.</p>
+          <h3>Automatic repair</h3>
+          <p>Four stages act on the decoder output: a guard against a degenerate Revolve axis, a search over the model's own top candidates, a search over two-row moves, and a fine search with a command-type swap. A change is kept only if it brings the solid closer to the target.</p>
         </div>
       </div>
       <div class="phase-arrow">↓</div>
       <div class="phase">
         <div class="phase-num">4</div>
         <div>
-          <h3>Quality Control &amp; Verification</h3>
-          <p>Generated dimensions are cross-validated against the OCR-extracted ground truth from Phase 1. Discrepancies are corrected before the model is dispatched to the FreeCAD API as an editable, parametric .FCStd solid.</p>
+          <h3>Human-in-the-loop interface</h3>
+          <p>At most five questions, least confident value first, answered by looking at drawing views generated with hidden-line removal: sketch loop, sketch plane, dimensions, Revolve axis, Boolean operation, command structure. A short search runs after each answer.</p>
         </div>
       </div>
     </div>
+    <figure class="fig"><img src="thesis-method.jpg" alt="Method overview: encoder and decoder (DeepCAD, fine-tuned with Revolve), automatic repair, then at most five questions." loading="lazy"><figcaption>Method overview: encoder and decoder (DeepCAD, fine-tuned with Revolve), automatic repair, then at most five questions.</figcaption></figure>
+    <figure class="fig"><img src="thesis-repair.jpg" alt="Automatic repair on one validation part: each step keeps a change only if the volume difference f decreases." loading="lazy"><figcaption>Automatic repair on one validation part: each step keeps a change only if the volume difference f decreases.</figcaption></figure>
+    <figure class="fig"><img src="thesis-interface.jpg" alt="The interface: drawing views with dimensions, the current prediction with the asked part in red, and the answer paths." loading="lazy"><figcaption>The interface: drawing views with dimensions, the current prediction with the asked part in red, and the answer paths.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Results</h2>
+    <p>The test sets, metrics, statistics and code versions were pre-registered (approved 21 October 2026) and the system was tested once, blind, on a RevCAD test share never used for training or development. A part counts as correct only if it is a valid solid that matches the target in volume, face types and surface deviation.</p>
+    <div class="funnel">
+      <div class="funnel-row"><span class="funnel-label">Automatic</span><div class="funnel-bar-track"><div class="funnel-bar" style="width:79.8%"></div></div><span class="funnel-count">79.8%</span></div>
+      <div class="funnel-row"><span class="funnel-label">+ Interface</span><div class="funnel-bar-track"><div class="funnel-bar" style="width:92.9%"></div></div><span class="funnel-count">92.9%</span></div>
+    </div>
+    <p class="result-note">Correct parts on the primary sub-sample (297 parts): +13.1 points, 95% CI [9.4, 17.2]. On all 1,541 test parts: 77.2% → 91.8%, +14.7 points [12.9, 16.4]. Paired bootstrap, 10,000 resamples. Interface answers come from an oracle, not from human users.</p>
+    <p style="margin-top:18px;"><b style="color:var(--ink)">Hypotheses.</b> H3 (a few correct answers improve on the automatic pipeline) is supported by the blind test. H2 (most errors are value errors, with the right value among the model's own top candidates) holds for 72.7% of the wrong arguments the search covers. H1 (fine-tuning on Revolve parts helps without forgetting Extrude) is supported on validation data.</p>
+    <figure class="fig"><img src="thesis-results.jpg" alt="Pre-registered blind test on 1,541 RevCAD test parts." loading="lazy"><figcaption>Pre-registered blind test on 1,541 RevCAD test parts.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Limits, stated plainly</h2>
+    <ul class="limits" style="color:var(--muted);padding-left:18px;">
+      <li><b style="color:var(--ink)">Drawings were not tested.</b> In this setting the encoder reads the target's own sequence and the target solid judges every candidate. Real drawings need a drawing encoder and a referee derived from the drawing — a separate research problem and the natural next step.</li>
+      <li><b style="color:var(--ink)">Oracle, not people.</b> The interface results use simulated correct answers; how real users answer was not measured, and the question order was not compared with alternatives.</li>
+      <li><b style="color:var(--ink)">Quantisation gap.</b> "Correct" means matching the 8-bit quantised target; only 3.4% of those targets match their original STEP solid within the volume threshold.</li>
+    </ul>
+    <figure class="fig"><img src="thesis-limits.jpg" alt="Where it fails: 126 of 1,541 test parts stay wrong after the questions." loading="lazy"><figcaption>Where it fails: 126 of 1,541 test parts stay wrong after the questions.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Negative findings</h2>
+    <p>Constrained decoding of the Revolve axis raised the valid-solid rate but made the geometry worse. Gaussian soft labels lowered the share of exactly correct parameters. A volume-only criterion could be met by invalid solids, which led to the stricter validity-aware criteria used in the final test.</p>
   </section>
 
   <section>
@@ -243,82 +280,22 @@
       <div class="scope-box in">
         <h4>In scope</h4>
         <ul>
-          <li>Single, non-assembly, prismatic parts</li>
-          <li>Sketch + Extrude operations</li>
-          <li>Sketch + Revolve operations</li>
-          <li>Unification of the two above</li>
+          <li>Single, non-assembly parts</li>
+          <li>Sketch + Extrude</li>
+          <li>Sketch + Revolve</li>
+          <li>Parts that combine both</li>
         </ul>
       </div>
       <div class="scope-box out">
         <h4>Out of scope</h4>
         <ul>
           <li>Multi-part assemblies</li>
-          <li>Sweep operations (e.g. a pipe elbow)</li>
-          <li>Loft operations (e.g. an airplane wing)</li>
-          <li class="soon">— reserved for future work —</li>
+          <li>Sweep and Loft operations</li>
+          <li>Reading real 2D drawings</li>
+          <li class="soon">— future work —</li>
         </ul>
       </div>
     </div>
-  </section>
-
-  <section>
-    <h2>Research questions</h2>
-
-    <div class="rq">
-      <span class="rq-tag">RQ1 — Vectorization fidelity</span>
-      <p>When a deep-vectorization architecture is evaluated on drawings dense with GD&amp;T/tolerance annotations, to what extent is intersection-point fidelity preserved compared to traditional thinning methods, which are known to corrupt corners and propagate errors downstream?</p>
-    </div>
-
-    <div class="rq">
-      <span class="rq-tag">RQ2 — Cross-view fusion</span>
-      <p>Does projection-aligned cross-attention fusion across orthographic views (front/top/side) meaningfully outperform naive aggregation (concatenation + MLP) for 3D reconstruction accuracy — adapting the epipolar-attention idea from 3D vision to an orthographic, graph-based setting no prior work has tested?</p>
-    </div>
-
-    <div class="rq">
-      <span class="rq-tag">RQ3 — Prefix-tuning generalization (core question)</span>
-      <p>Does prefix-tuning, known to steer large general-purpose frozen models (GPT-2, CLIP), still work when the frozen model is a decoder trained exclusively on a narrow, symbolic CAD-command vocabulary — or is that steerability an emergent property of scale and training diversity that a narrow-domain decoder simply doesn't have?</p>
-    </div>
-
-    <div class="rq">
-      <span class="rq-tag">RQ4 — Hallucination correction</span>
-      <p>When a generated dimension is cross-validated against an independently OCR-extracted tolerance value through rule-based correction middleware, to what extent can numerical hallucinations be detected and corrected within acceptable engineering tolerance bounds?</p>
-    </div>
-  </section>
-
-  <section>
-    <h2>Where this sits in the literature</h2>
-    <div class="cluster"><b>Classical / rule-based systems</b> (GTX 5000, AVSED — 1990s): 2D vectorization only, no 3D reconstruction, and thinning algorithms distort geometry at intersections.</div>
-    <div class="cluster"><b>Modern end-to-end generative systems</b> (DeepCAD, eCAD-Net, CMT): generate 3D B-Rep, but assume a 3D input already exists, need massive GPU clusters, or rely on pixel-dense multi-view CNNs.</div>
-    <div class="cluster"><b>Graph-based 2D analysis systems</b> (GraphSAGE-based entity classification, Deep Vectorization): state-of-the-art at parsing 2D topology, but never bridge into 3D CAD generation.</div>
-    <p>This thesis connects the graph-based 2D analysis cluster to the lightweight, frozen-backbone generation cluster — a bridge no reviewed paper has built.</p>
-  </section>
-
-  <section>
-    <h2>Systematic literature review</h2>
-    <p>A PRISMA-style review was run across Scopus, IEEE Xplore, and Web of Science (2018–2026), with a supplementary Google Scholar pass for older foundational work (1998–2016).</p>
-    <div class="funnel">
-      <div class="funnel-row">
-        <span class="funnel-label">Screened</span>
-        <div class="funnel-bar-track"><div class="funnel-bar" style="width:100%"></div></div>
-        <span class="funnel-count">102</span>
-      </div>
-      <div class="funnel-row">
-        <span class="funnel-label">Title/Abstract</span>
-        <div class="funnel-bar-track"><div class="funnel-bar" style="width:34%"></div></div>
-        <span class="funnel-count">35</span>
-      </div>
-      <div class="funnel-row">
-        <span class="funnel-label">Included</span>
-        <div class="funnel-bar-track"><div class="funnel-bar" style="width:17%"></div></div>
-        <span class="funnel-count">17</span>
-      </div>
-    </div>
-    <p>102 records screened → 35 passed title/abstract screening → 17 included after full-text review, each logged with its core method, dataset, limitations, and reported performance metrics.</p>
-  </section>
-
-  <section>
-    <h2>Status</h2>
-    <p>In progress (expected completion: November 2026). Full thesis manuscript, benchmark code, and dataset pipelines will be made publicly available upon academic defense.</p>
   </section>
 
   <footer class="bottom">
